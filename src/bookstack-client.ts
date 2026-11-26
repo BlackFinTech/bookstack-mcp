@@ -787,6 +787,51 @@ export class BookStackClient {
     return await this.enhancePageResponse(response.data);
   }
 
+  // Applies exact text replacements to a page's stored source, so a small edit
+  // doesn't require the caller to resend the whole page. WYSIWYG pages are edited
+  // in their stored raw HTML and Markdown pages in their Markdown, preserving the
+  // editor format. Every old_text must match exactly once, or nothing is saved.
+  async replaceInPage(id: number, edits: { old_text: string; new_text: string }[], changelog?: string): Promise<any> {
+    if (!this.enableWrite) {
+      throw new PublicError('Write operations are disabled. Set BOOKSTACK_ENABLE_WRITE=true to enable.');
+    }
+    const page = (await this.client.get(`/pages/${id}`)).data;
+    const useMarkdown = page.editor === 'markdown';
+    let source: string = (useMarkdown ? page.markdown : page.raw_html) ?? '';
+    if (!source) {
+      throw new PublicError(`Page ${id} has no stored ${useMarkdown ? 'Markdown' : 'HTML'} content to edit.`);
+    }
+
+    edits.forEach((edit, index) => {
+      if (!edit.old_text) {
+        throw new PublicError(`Edit ${index + 1}: old_text must not be empty.`);
+      }
+      const count = source.split(edit.old_text).length - 1;
+      if (count !== 1) {
+        throw new PublicError(
+          `Edit ${index + 1}: old_text found ${count} times in the page's stored ${useMarkdown ? 'Markdown' : 'raw HTML'}; it must match exactly once. ` +
+          `Read the page with format '${useMarkdown ? 'markdown' : 'raw'}' and copy the text exactly, adding surrounding text if needed. Nothing was saved.`
+        );
+      }
+      source = source.replace(edit.old_text, () => edit.new_text);
+    });
+
+    const response = await this.client.put(`/pages/${id}`, {
+      [useMarkdown ? 'markdown' : 'html']: source,
+      ...(changelog ? { changelog } : {})
+    });
+    const updated = response.data;
+    return {
+      id: updated.id,
+      name: updated.name,
+      url: await this.generatePageUrl(updated),
+      edited_format: useMarkdown ? 'markdown' : 'html',
+      replacements: edits.length,
+      revision_count: updated.revision_count,
+      updated_at: updated.updated_at
+    };
+  }
+
   async exportPage(id: number, format: 'html' | 'pdf' | 'markdown' | 'plaintext' | 'zip'): Promise<any> {
     try {
       // For binary formats (PDF, ZIP), return BookStack web URL using slugs

@@ -843,6 +843,27 @@ function registerTools(server: McpServer, client: BookStackClient, config: BookS
     );
 
     writeTool(
+      "replace_in_page",
+      {
+        description: "Make small edits to a page without resending it: each edit replaces one exact piece of text. Edits apply to the page's stored source (raw HTML for WYSIWYG pages, Markdown for Markdown pages), so copy old_text from get_page with format 'raw' (WYSIWYG) or 'markdown' (Markdown editor). Each old_text must occur exactly once; edits apply in order; if any edit fails, nothing is saved.",
+        inputSchema: {
+          id: z.coerce.number().min(1),
+          edits: z.array(z.object({
+            old_text: z.string().min(1).describe("Exact text to replace, including any HTML tags or entities such as &nbsp;. Must occur exactly once."),
+            new_text: z.string().describe("Replacement text. Empty deletes old_text.")
+          }).strict()).min(1).max(50),
+          changelog: z.string().min(1).max(180).optional().describe("Optional: Revision changelog message shown in the page history (BookStack v26.09+; older servers ignore it)")
+        }
+      },
+      async (args) => {
+        const result = await client.replaceInPage(args.id, args.edits, args.changelog);
+        return {
+          content: [{ type: "text", text: JSON.stringify(result) }]
+        };
+      }
+    );
+
+    writeTool(
       "create_shelf",
       {
         description: "Create a new book shelf (collection)",

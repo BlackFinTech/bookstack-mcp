@@ -28,13 +28,14 @@ Most list tools default to `offset: 0`, `count: 50`, with count capped at 500 wh
 
 ## Write tools
 
-These 22 tools appear only when [write-mode requirements](CONFIGURATION.md#credentials-and-permissions) are met. Tool visibility is not a grant of BookStack permission.
+These 23 tools appear only when [write-mode requirements](CONFIGURATION.md#credentials-and-permissions) are met. Tool visibility is not a grant of BookStack permission.
 
 | Tool | Purpose / important behavior |
 |---|---|
 | `create_book` / `update_book` / `delete_book` | Manage books; deletion goes to the recycle bin |
 | `create_chapter` / `update_chapter` / `delete_chapter` | Manage chapters, move via `book_id`, reorder via `priority` |
 | `create_page` / `update_page` / `delete_page` | Manage page source, location, tags, and revision summary |
+| `replace_in_page` | Replace exact snippets of a page's stored source without resending the whole page |
 | `create_shelf` / `update_shelf` / `delete_shelf` | Manage shelf metadata and book membership |
 | `create_attachment` / `update_attachment` / `delete_attachment` | Create **link** attachments, update metadata, or delete; not binary file upload |
 | `create_image` / `delete_image` | Upload gallery image bytes from a file/URL, or delete an image and thumbnails |
@@ -88,7 +89,13 @@ For example, update a Markdown page after reading its complete source:
 {"id": 42, "markdown": "# Onboarding\n\nThe complete revised page content goes here.", "changelog": "Clarify the first-day checklist"}
 ```
 
-`changelog` is optional, 1–180 characters, on both `create_page` and `update_page`. BookStack v26.09+ saves it in page history; older versions ignore it.
+For a small change, `replace_in_page` avoids resending the page. It reads the stored source itself (raw HTML or Markdown, by editor), applies each `old_text` → `new_text` edit in order, and saves once. Each `old_text` must occur exactly once in that source; otherwise nothing is saved. Copy `old_text` from `get_page` with the matching format, including entities such as `&nbsp;`:
+
+```json
+{"id": 42, "edits": [{"old_text": "first-day checklist", "new_text": "first-week checklist"}], "changelog": "Extend onboarding to a week"}
+```
+
+`changelog` is optional, 1–180 characters, on `create_page`, `update_page` and `replace_in_page`. BookStack v26.09+ saves it in page history; older versions ignore it.
 
 ### Update tags only
 
